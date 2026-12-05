@@ -907,6 +907,7 @@ body.random-modal-open{overflow:hidden}
     </div>
 
     <div class="toolbar compact-toolbar">
+      <select id="setFilter" aria-label="세트 선택" style="min-width:150px"><option value="OGN">오리진 (OGN)</option><option value="SFD">스피릿포지드 (SFD)</option><option value="PRM">프로모</option><option value="">전체 세트</option></select>
       <input id="q" placeholder="카드명 / 번호 검색">
       <select id="rarity"><option value="">전체 레어도</option></select>
       <select id="variant"><option value="">전체 유형</option></select>
@@ -928,7 +929,8 @@ body.random-modal-open{overflow:hidden}
 </header>
 
 <main class="wrap">
-  <div class="shop-status-strip">
+  <div id="setNotice" hidden style="margin:6px 0 10px;padding:11px;border-radius:10px;background:#edf4ff;border:1px solid #c5d6f7;font-size:12px;color:#213b63">스피릿포지드(SFD) · 한국어판 2026.12.11 출시 예정 · 현재 카드명은 공식 영문명/한국어 캐릭터명 임시 표기입니다. 판매재고가 등록되면 구매가 가능합니다.</div>
+    <div class="shop-status-strip">
     <span id="publicStockSummary" class="shop-proof">판매 현황 계산 중...</span>
     <span class="shop-status-dot">·</span>
     <span id="lastUpdated" class="last-updated">최종 업데이트 확인 중...</span>
@@ -1025,6 +1027,7 @@ body.random-modal-open{overflow:hidden}
 </div>
 
 <script src="config.js?v=20261005-1"></script>
+<style>body[data-active-set="SFD"] #legendOffer,body[data-active-set="SFD"] #randomShop,body[data-active-set="SFD"] #deckShop,body[data-active-set="SFD"] #featuredShop,body[data-active-set="PRM"] #legendOffer,body[data-active-set="PRM"] #randomShop,body[data-active-set="PRM"] #deckShop,body[data-active-set="PRM"] #featuredShop{display:none!important}</style>
 <script>
 const bootError = (msg) => {
   const el=document.querySelector("#cards");
@@ -1115,7 +1118,7 @@ const I18N={
     total:"총", normal:"일반", normalCards:"일반 카드", emptyCart:"아직 선택한 카드가 없습니다.",
     soldOut:"품절", noMatches:"조건에 맞는 판매 카드가 없습니다.", loading:"카드 목록을 불러오는 중...",
     footer:"카드 이미지 © Riot Games · 비공식 개인 판매 페이지",
-    inquiry:"[리프트바운드 오리진 구매 문의]", orderNo:"문의번호",
+    inquiry:"[리프트바운드 카드 구매 문의]", orderNo:"문의번호",
     copied:"구매목록을 복사했습니다.", selectCard:"카드를 선택해 주세요.",
     kakaoMissing:"카카오 오픈채팅 주소가 아직 설정되지 않았습니다.",
     orderDone:"등록 완료\n구매목록을 복사했습니다.\n카카오톡에서 붙여넣어 보내주세요.",
@@ -1160,6 +1163,7 @@ const publicStockSummaryEl = document.querySelector("#publicStockSummary");
 const storeNameEl = document.querySelector("#storeName");
 const noticeEl = document.querySelector("#notice");
 const qEl = document.querySelector("#q");
+const setFilterEl = document.querySelector("#setFilter");
 const rarityEl = document.querySelector("#rarity");
 const variantEl = document.querySelector("#variant");
 const finishEl = document.querySelector("#finish");
@@ -1447,9 +1451,12 @@ async function load() {
   cardsEl.innerHTML=`<div class="empty">${T("loading")}</div>`;
 
   try {
-    const data=await restGet(
-      "public_cards?select=*&order=sort_no.asc"
-    );
+    let data=[];
+    for(let offset=0;offset<10000;offset+=500){
+      const page=await restGet("public_cards?select=*&order=sort_no.asc,code.asc&limit=500&offset="+offset);
+      data.push(...(Array.isArray(page)?page:[]));
+      if(!Array.isArray(page)||page.length<500)break;
+    }
 
     cards=Array.isArray(data)?data:[];
     void loadLegendOffer();
@@ -1568,6 +1575,7 @@ function filtered() {
   const s = qEl.value.trim().toLowerCase();
 
   const list = cards.filter(c =>
+    (!setFilterEl.value || c.code.startsWith(setFilterEl.value+"-")) &&
     (!s || `${c.name_ko} ${englishName(c)} ${c.card_no}`.toLowerCase().includes(s)) &&
     (!rarityEl.value || c.rarity === rarityEl.value) &&
     (!variantEl.value || c.variant === variantEl.value) &&
@@ -1824,7 +1832,7 @@ function featuredCandidates(){
 
 function renderFeatured(){
   if(!featuredShopEl || !featuredCardsEl)return;
-  const browsing=Boolean(qEl.value.trim() || rarityEl.value || variantEl.value || finishEl.value);
+  const browsing=Boolean(qEl.value.trim() || rarityEl.value || variantEl.value || finishEl.value || (setFilterEl.value && setFilterEl.value!=="OGN"));
   const list=browsing?[]:featuredCandidates();
   featuredShopEl.hidden=list.length===0;
   if(!list.length){featuredCardsEl.innerHTML="";return;}
@@ -1861,7 +1869,7 @@ function render() {
                 ${esc(c.variant || "Standard")} ·
                 ${esc(c.finish)}
               </div>
-              <div class="price">${buyerUnitPrice(c)}</div>
+              <div class="price">${c.code.startsWith("SFD-")&&!isInStock(c)?"출시 준비중":buyerUnitPrice(c)}</div>
               ${
                 soldout
                   ? `<div class="soldout-badge">${T("soldOut")}${soldQtyFor(c)>0?` · ${T("sold")} ${soldQtyFor(c)} ${T("cards")}`:""}</div>`
@@ -2212,6 +2220,21 @@ featuredCardsEl?.addEventListener("click",e=>{
   handleSearchInput();
   cardsEl.scrollIntoView({behavior:"smooth",block:"start"});
 });
+function updateShopSet(reset){
+  const set=setFilterEl.value;
+  document.body.dataset.activeSet=set||"ALL";
+  document.querySelector("#setNotice").hidden=set!=="SFD";
+  if(set==="SFD")availableOnlyEl.checked=false;
+  if(reset){
+    localStorage.setItem("riftbound_shop_set",set);
+    qEl.value="";rarityEl.value="";variantEl.value="";finishEl.value="";
+    if(set!=="SFD")availableOnlyEl.checked=true;
+  }
+  render();
+}
+setFilterEl.value=["OGN","SFD","PRM",""].includes(localStorage.getItem("riftbound_shop_set"))?localStorage.getItem("riftbound_shop_set"):"OGN";
+setFilterEl.addEventListener("change",()=>updateShopSet(true));
+updateShopSet(false);
 qEl.addEventListener("input", handleSearchInput);
 rarityEl.addEventListener("change", render);
 variantEl.addEventListener("change", render);
