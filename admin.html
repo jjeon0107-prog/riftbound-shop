@@ -1100,7 +1100,7 @@ body.orders-open{overflow:hidden!important}
 <body>
 <header class="top">
   <div class="head">
-    <h1>오리진 카드샵 관리자 <span style="font-size:11px;color:#64748b">v39 · 잔여 재고 우선 구성</span> <a href="pokemon/admin.html" style="font-size:12px;color:#1d4ed8;text-decoration:underline">⚡ 포켓몬 관리</a> <a href="pokemon/index.html" style="font-size:11px;color:#475569;text-decoration:underline">판매페이지</a></h1>
+    <h1>리프트바운드 카드샵 관리자 <span style="font-size:11px;color:#64748b">v40 · SFD 세트 추가</span> <a href="pokemon/admin.html" style="font-size:12px;color:#1d4ed8;text-decoration:underline">⚡ 포켓몬 관리</a> <a href="pokemon/index.html" style="font-size:11px;color:#475569;text-decoration:underline">판매페이지</a></h1>
 
     <div id="loginPanel" class="panel">
       <div class="grid3">
@@ -1140,6 +1140,7 @@ body.orders-open{overflow:hidden!important}
 
     <div id="adminTop" class="hidden">
       <div class="topline">
+        <select id="setFilter" aria-label="관리할 카드 세트" style="padding:7px;border:1px solid #cbd5e1;border-radius:8px;min-width:150px;background:white"><option value="OGN">오리진 (OGN)</option><option value="SFD">스피릿포지드 (SFD)</option><option value="PRM">프로모</option><option value="">전체 세트</option></select>
         <input id="q" placeholder="카드명 / 번호 / 유형 검색">
         <button id="promoQuickBtn" type="button" title="프로모 카드만 보기 · 징크스/점멸 프로모 관리">⭐ PROMO 관리</button>
         <button id="manageToggle"
@@ -1152,6 +1153,7 @@ onclick="const p=document.getElementById('managePanel');const opening=!p.classLi
         </div>
       </div>
 
+      <div id="setNotice" class="panel" hidden style="margin:8px 0;padding:9px 11px;font-size:11px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af">스피릿포지드 SFD · 공식 288개 인쇄본 → 일반/포일 분리 411개 관리항목 · 초기 수량/가격 0 · 한국어판 출시 전 공식 영문명(챔피언 한국어명 병기), 공식 한국어명 확인 후 교체 예정</div>
       <div id="managePanel" class="manage-panel panel hidden">
         <div class="controls-section">
           <div class="view-switch">
@@ -1759,9 +1761,14 @@ S.auth.onAuthStateChange((event,session)=>{
 });
 
 async function loadCards(){
-  const {data,error}=await S.from("cards").select("*").order("sort_no",{ascending:true});
-  if(error)return alert(error.message);
-  cards=(data||[]).map(x=>({...x,total_qty:Number(x.total_qty ?? Number(x.sell_qty||0)),sale_enabled:Boolean(x.sale_enabled ?? (Number(x.sell_qty||0)>0)),stock_many:Boolean(x.stock_many)}));
+  const data=[];
+  for(let offset=0;offset<10000;offset+=500){
+    const page=await S.from("cards").select("*").order("sort_no",{ascending:true}).order("code",{ascending:true}).range(offset,offset+499);
+    if(page.error)return alert(page.error.message);
+    data.push(...(page.data||[]));
+    if(!page.data||page.data.length<500)break;
+  }
+  cards=data.map(x=>({...x,total_qty:Number(x.total_qty ?? Number(x.sell_qty||0)),sale_enabled:Boolean(x.sale_enabled ?? (Number(x.sell_qty||0)>0)),stock_many:Boolean(x.stock_many)}));
   original=Object.fromEntries(cards.map(c=>[c.code,JSON.parse(JSON.stringify(c))]));
   dirty.clear();
   buildRarity();
@@ -1815,6 +1822,9 @@ $("#promoQuickBtn").onclick=()=>{
   const s=$("#variant");
   const active=s.value==="Promo";
   s.value=active?"":"Promo";
+  $("#setFilter").value=active?"OGN":"PRM";
+  localStorage.setItem("riftbound_admin_set",$("#setFilter").value);
+  $("#setNotice").hidden=true;
   $("#promoQuickBtn").classList.toggle("promo-quick-active",!active);
   render();
 };
@@ -1840,6 +1850,7 @@ $("#cuStockCheckBtn").onclick=()=>{
 function filtered(){
   const q=$("#q").value.trim().toLowerCase(),r=$("#rarity").value,o=$("#own").value,v=$("#variant").value,f=$("#finish").value;
   let a=cards.filter(c=>{
+    if($("#setFilter").value&&!c.code.startsWith($("#setFilter").value+"-"))return false;
     if(q&&!(`${c.name_ko} ${c.card_no} ${c.code} ${c.variant||""} ${c.finish||""}`.toLowerCase().includes(q)))return false;
     if(r==="cu"&&!isCU(c))return false;
     if(r&&r!=="cu"&&c.rarity!==r)return false;
@@ -3009,7 +3020,7 @@ $("#exportBtn").onclick=()=>{
   const a=filtered(),r=[["카드번호","카드명","레어도","유형","피니시","마지막1장도판매","전체보유수량","보관수량","판매가능수량","판매완료수량","판매가격(원)","북미가격(원)","바인더보관가치(원)","판매가능재고가치(원)"]];
   a.forEach(c=>r.push([c.card_no,c.name_ko,c.rarity,c.variant,c.finish,c.sale_enabled?"Y":"N",c.stock_many?"-":c.total_qty,binderQty(c),c.stock_many?"-":saleQty(c),soldQtyFor(c)??"확인필요",c.sell_price,naKrw(c),binderVal(c),c.stock_many?"미산정":sv(c)]));
   const csv="\uFEFF"+r.map(x=>x.map(ce).join(",")).join("\n");
-  const l=document.createElement("a");l.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));l.download=`origins_admin_filtered_${new Date().toISOString().slice(0,10)}.csv`;l.click();URL.revokeObjectURL(l.href);
+  const l=document.createElement("a");l.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));l.download=`riftbound_${$("#setFilter").value||"ALL"}_admin_${new Date().toISOString().slice(0,10)}.csv`;l.click();URL.revokeObjectURL(l.href);
 };
 
 $("#bulkToggle").onclick=()=>$("#bulk").classList.toggle("open");
@@ -3046,6 +3057,15 @@ $("#bulkUndo").onclick=async()=>{
 };
 
 ["q","rarity","own","variant","finish","sort"].forEach(id=>$("#"+id).addEventListener(id==="q"?"input":"change",render));
+$("#setFilter").value=["OGN","SFD","PRM",""].includes(localStorage.getItem("riftbound_admin_set"))?localStorage.getItem("riftbound_admin_set"):"OGN";
+$("#setNotice").hidden=$("#setFilter").value!=="SFD";
+$("#setFilter").addEventListener("change",()=>{
+  localStorage.setItem("riftbound_admin_set",$("#setFilter").value);
+  $("#setNotice").hidden=$("#setFilter").value!=="SFD";
+  $("#q").value="";$("#rarity").value="";$("#own").value="";$("#variant").value="";$("#finish").value="";
+  $("#promoQuickBtn").classList.remove("promo-quick-active");
+  render();
+});
 $("#variant").addEventListener("change",()=>$("#promoQuickBtn").classList.toggle("promo-quick-active",$("#variant").value==="Promo"));
 
 
