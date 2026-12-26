@@ -3057,7 +3057,7 @@ $("#bulkUndo").onclick=async()=>{
 };
 
 ["q","rarity","own","variant","finish","sort"].forEach(id=>$("#"+id).addEventListener(id==="q"?"input":"change",render));
-$("#setFilter").value=["OGN","SFD","PRM",""].includes(localStorage.getItem("riftbound_admin_set"))?localStorage.getItem("riftbound_admin_set"):"OGN";
+$("#setFilter").value="OGN";
 $("#setNotice").hidden=$("#setFilter").value!=="SFD";
 $("#setFilter").addEventListener("change",()=>{
   localStorage.setItem("riftbound_admin_set",$("#setFilter").value);
