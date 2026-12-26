@@ -2232,7 +2232,7 @@ function updateShopSet(reset){
   }
   render();
 }
-setFilterEl.value=["OGN","SFD","PRM",""].includes(localStorage.getItem("riftbound_shop_set"))?localStorage.getItem("riftbound_shop_set"):"OGN";
+setFilterEl.value="OGN";
 setFilterEl.addEventListener("change",()=>updateShopSet(true));
 updateShopSet(false);
 qEl.addEventListener("input", handleSearchInput);
